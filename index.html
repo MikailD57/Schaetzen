@@ -16,6 +16,8 @@ li{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bott
 .big{font-size:2.6rem;font-weight:700}#qr{background:#fff;padding:12px;width:220px;margin:auto}#qr svg{width:100%;height:auto;display:block}
 </style>
 <main><h1>Schätzfragen</h1><div id="app"></div><p id="msg" role="alert"></p></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
 const Q=[["Wie hoch ist die Zugspitze?",2962,"m"],["Wie viele Knochen hat ein erwachsener Mensch?",206,""],["In welchem Jahr fiel die Berliner Mauer?",1989,""],["Wie viele Tasten hat ein normales Klavier?",88,""],["Wie hoch ist der Mount Everest?",8849,"m"],["Wie hoch ist der Kölner Dom?",157,"m"],["Wann wurde der Eiffelturm fertiggestellt?",1889,""],["Wie weit ist der Mond im Mittel entfernt?",384400,"km"],["Wie lang ist ein Marathon?",42195,"m"],["In welchem Jahr war das erste Oktoberfest?",1810,""],["Wie viele Zähne hat ein erwachsener Hund?",42,""],["Wie viele Mitgliedstaaten hat die UNO?",193,""],["Wie viele Stufen führen auf den Turm des Ulmer Münsters?",768,""],["In welchem Jahr erschien das erste iPhone?",2007,""],["Wie schnell ist Licht im Vakuum?",299792,"km/s"],["Wie viele Herzen hat ein Krake?",3,""],["Wie viele Minuten hat eine Woche?",10080,""],["Wie viele Karten hat ein Skatblatt?",32,""]];
 const $=s=>document.querySelector(s),app=$('#app');
@@ -31,7 +33,42 @@ function nextQ(){if(used.length>=Q.length)used=[];let i;do i=Math.random()*Q.len
 function ranking(list,a){const s=list.map(p=>({...p,d:Math.abs(p.guess-a)})).sort((x,y)=>x.d-y.d);s.forEach(p=>p.win=p.d===s[0].d);return s}
 const rows=(r,u)=>'<ul>'+r.map(p=>`<li><span>${p.win?'🏆 ':''}${esc(p.name)}<br><small>${p.d?fmt(+p.d.toFixed(2),'')+' daneben':'Volltreffer'}</small></span><b>${esc(fmt(+p.guess,u))}</b></li>`).join('')+'</ul>';
 
-function home(){view(`<h2>Wer am nächsten liegt, gewinnt.</h2><button class="p" id="one">Neues Spiel</button>`);on('one',setup)}
+function home(){view(`<h2>Wer am nächsten liegt, gewinnt.</h2><button class="p" id="one">Ein Handy, reihum</button><button id="host">Quizraum eröffnen</button><input id="code" placeholder="Raumcode" autocapitalize="characters" aria-label="Raumcode"><button id="join">Raum beitreten</button>`);
+on('one',setup);on('host',()=>room(Math.random().toString(36).slice(2,6).toUpperCase(),true));on('join',()=>{const c=$('#code').value.trim().toUpperCase();/^[A-Z0-9]{4}$/.test(c)?room(c):say('Der Code hat 4 Zeichen.')})}
+
+function room(code,isHost){
+const P={},ID='schaetzfragen-r-'+code;let st=null,conn=null,shown='',alive=true;
+if(!window.Peer)return say('Kein Internet: Der Quizraum braucht eine Verbindung.');
+view(`<p>Raumcode <span class="big">${code}</span></p><div id="inv"></div><div id="play"><p>Verbinde …</p></div><button id="x">Raum verlassen</button>`);
+const peer=isHost?new Peer(ID):new Peer();
+const leave=()=>{alive=false;peer.destroy();home()};on('x',leave);
+peer.on('error',()=>alive&&say('Verbindung klappt nicht. Code prüfen, Raum des Gastgebers offen? Sonst neu versuchen (manche WLANs blockieren das, dann mobile Daten).'));
+let q=null;
+const push=()=>{const open=q&&!q.done;st={q:q&&q.q,u:q&&q.u,a:q&&q.done?q.a:null,r:q?q.n:0,players:Object.entries(P).map(([id,p])=>({id,name:p.name,pts:p.pts,has:p.guess!==null,guess:open?null:p.guess}))};
+for(const p of Object.values(P))if(p.c&&p.c.open)p.c.send({st,me:p.c.peer});draw('host')};
+const act=(id,m,c)=>{if(!m)return;if(typeof m.name==='string'&&!P[id])P[id]={name:m.name.slice(0,20),pts:0,guess:null,c};
+if(Number.isFinite(m.guess)&&P[id]&&q&&!q.done&&m.r===q.n)P[id].guess=m.guess;push()};
+const send=m=>isHost?act('host',m):conn.send(m);
+const draw=me=>{if(!alive||!$('#play'))return;const I=st.players.find(p=>p.id===me),have=st.players.filter(p=>p.has);
+const key=JSON.stringify([st.r,st.a,st.players]);if(key===shown)return;shown=key;
+const tg=$('#g')?$('#g').value:'',tn=$('#nm')?$('#nm').value:(store('name')||'');
+let h='<p>Dabei: '+(st.players.map(p=>esc(p.name)+' ('+(+p.pts)+')').join(', ')||'noch niemand')+'</p>';
+if(!I)h+='<input id="nm" maxlength="20" placeholder="Dein Name"><button class="p" id="in">Mitspielen</button>';
+else if(!st.r)h+=isHost?'<button class="p" id="new">Erste Frage</button>':'<p>Warte auf die erste Frage.</p>';
+else if(st.a===null){h+='<h2>'+esc(st.q)+'</h2>'+(I.has?'<p>Dein Tipp ist gespeichert.</p>':'<input id="g" inputmode="decimal" placeholder="Deine Schätzung '+esc(st.u)+'"><button class="p" id="send">Tipp abgeben</button>')+`<p>${have.length} von ${st.players.length} haben getippt.</p>`;if(isHost)h+='<button id="rev">Auflösen</button>'}
+else{h+='<p>'+esc(st.q)+'</p><p class="big">'+esc(fmt(+st.a,st.u))+'</p>'+rows(ranking(have,+st.a),st.u);if(isHost)h+='<button class="p" id="new">Neue Frage</button>'}
+$('#play').innerHTML=h;if($('#g'))$('#g').value=tg;
+if($('#nm')){$('#nm').value=tn;on('in',()=>{const n=$('#nm').value.trim();if(!n)return say('Bitte Namen eingeben.');say();store('name',n);send({name:n})})}
+if($('#send'))on('send',()=>{const v=num($('#g').value);if(v===null)return say('Bitte eine Zahl eingeben.');say();send({guess:v,r:st.r})});
+if($('#new'))on('new',()=>{for(const p of Object.values(P))p.guess=null;q={...nextQ(),n:(q?q.n:0)+1,done:false};push()});
+if($('#rev'))on('rev',()=>{const g=Object.entries(P).filter(([,p])=>p.guess!==null).map(([id,p])=>({id,name:p.name,guess:p.guess}));if(!g.length)return say('Noch kein Tipp da.');
+for(const x of ranking(g,q.a))if(x.win)P[x.id].pts+=x.d?1:2;q.done=true;push()})};
+peer.on('open',()=>{if(!alive)return;
+if(isHost){const url=location.href.split('#')[0]+'#r-'+code;if(window.qrcode){const c=qrcode(0,'M');c.addData(url);c.make();$('#inv').innerHTML='<div id="qr">'+c.createSvgTag({scalable:true})+'</div>'}push()}
+else{conn=peer.connect(ID,{reliable:true});conn.on('data',d=>{st=d.st;draw(d.me)});
+conn.on('open',()=>{st={r:0,a:null,players:[]};draw(peer.id)});
+conn.on('close',()=>alive&&say('Der Raum wurde getrennt. Bitte neu beitreten.'))}});
+if(isHost)peer.on('connection',c=>{c.on('open',push);c.on('data',m=>act(c.peer,m,c));c.on('close',()=>{delete P[c.peer];push()})})}
 
 function setup(){view(`<h2>Wer spielt mit?</h2><input id="names" placeholder="Anna, Ben, Chris" value="${esc((store('names')||[]).join(', '))}"><button class="p" id="go">Los geht’s</button><button id="back">Zurück</button>`);
 on('back',home);on('go',()=>{const n=$('#names').value.split(',').map(x=>x.trim()).filter(Boolean).filter((x,i,l)=>l.indexOf(x)===i);if(n.length<2)return say('Mindestens 2 verschiedene Namen, mit Komma getrennt.');store('names',n);round(n.map(name=>({name,pts:0})))})}
@@ -42,6 +79,6 @@ const done=()=>{const r=ranking(G,c.a);r.forEach(x=>{if(x.win)P.find(p=>p.name==
 view(`<p>${c.q}</p><p class="big">${fmt(c.a,c.u)}</p>${rows(r,c.u)}<h2>Punktestand</h2><ul>${[...P].sort((a,b)=>b.pts-a.pts).map(p=>`<li><span>${esc(p.name)}</span><b>${p.pts}</b></li>`).join('')}</ul><button class="p" id="n">Nächste Frage</button><button id="end">Spiel beenden</button>`);on('n',()=>round(P));on('end',home)};
 pass()}
 
-home();
+const m=location.hash.match(/^#r-([a-z0-9]{4})$/i);m?room(m[1].toUpperCase()):home();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
