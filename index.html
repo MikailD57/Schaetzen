@@ -2,18 +2,28 @@
 <html lang="de">
 <title>Schätzfragen</title>
 <meta charset="utf-8"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Schätzen"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
 <style>
-:root{--bg:#f4f7f6;--card:#fff;--ink:#14302e;--line:#c5d4d1;--tape:#ffd023;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f2321;--card:#183431;--ink:#eef6f4;--line:#355450;color-scheme:dark}}
-:root[data-theme=dark]{--bg:#0f2321;--card:#183431;--ink:#eef6f4;--line:#355450;color-scheme:dark}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.4 'Bricolage Grotesque',system-ui,sans-serif}
-main{max-width:460px;margin:auto;padding:18px}
-h1{margin:0 0 18px;padding:14px 16px 22px;font-size:2rem;color:#14302e;background:repeating-linear-gradient(90deg,#14302e 0 2px,transparent 2px 12px) bottom/100% 10px no-repeat,var(--tape)}
-h2{font-size:1.5rem;line-height:1.2}
-input,button{font:inherit;width:100%;padding:14px;margin:6px 0;border-radius:8px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
-button{font-weight:700;cursor:pointer}button.p{background:var(--tape);border-color:var(--tape);color:#14302e}
-li{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}ul{list-style:none;padding:0}
-.big{font-size:2.6rem;font-weight:700}#qr{background:#fff;padding:12px;width:220px;margin:auto}#qr svg{width:100%;height:auto;display:block}
+:root{--bg:#fff;--ink:#111;--mute:#6e6e73;--soft:#f2f2f4;color-scheme:light dark;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--ink:#f5f5f7;--mute:#98989d;--soft:#1c1c1e}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:17px/1.5 -apple-system,system-ui,sans-serif}
+main{max-width:420px;margin:auto;padding:28px 24px}
+h1{margin:0 0 48px;font-size:.95rem;font-weight:600;color:var(--mute)}
+h2{margin:0 0 28px;font-size:1.9rem;font-weight:700;line-height:1.2;letter-spacing:-.02em}
+input,button{font:inherit;width:100%;height:52px;margin:5px 0;padding:0 16px;border:0;border-radius:12px;background:var(--soft);color:var(--ink);-webkit-appearance:none}
+button{font-weight:600;cursor:pointer}
+button.p{background:var(--ink);color:var(--bg)}
+button:active{opacity:.7}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+ul{list-style:none;padding:0}
+li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px 0;border-bottom:1px solid var(--soft)}
+li.w{font-weight:700}
+li small{color:var(--mute);font-weight:400}
+.big{display:block;font-size:3rem;font-weight:700;letter-spacing:-.03em;margin:4px 0 16px}
+#qr{background:#fff;padding:12px;width:220px;margin:16px auto;border-radius:12px}#qr svg{width:100%;height:auto;display:block}
+#msg:not(:empty){background:var(--soft);padding:12px 16px;border-radius:12px}
 </style>
 <main><h1>Schätzfragen</h1><div id="app"></div><p id="msg" role="alert"></p></main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
@@ -31,7 +41,7 @@ const on=(id,f)=>$('#'+id).onclick=f;
 let used=store('used')||[];
 function nextQ(){if(used.length>=Q.length)used=[];let i;do i=Math.random()*Q.length|0;while(used.includes(i));used.push(i);store('used',used);const[q,a,u]=Q[i];return{q,a,u}}
 function ranking(list,a){const s=list.map(p=>({...p,d:Math.abs(p.guess-a)})).sort((x,y)=>x.d-y.d);s.forEach(p=>p.win=p.d===s[0].d);return s}
-const rows=(r,u)=>'<ul>'+r.map(p=>`<li><span>${p.win?'🏆 ':''}${esc(p.name)}<br><small>${p.d?fmt(+p.d.toFixed(2),'')+' daneben':'Volltreffer'}</small></span><b>${esc(fmt(+p.guess,u))}</b></li>`).join('')+'</ul>';
+const rows=(r,u)=>'<ul>'+r.map(p=>`<li class="${p.win?'w':''}"><span>${p.win?'✓ ':''}${esc(p.name)}<br><small>${p.d?fmt(+p.d.toFixed(2),'')+' daneben':'Volltreffer'}</small></span><b>${esc(fmt(+p.guess,u))}</b></li>`).join('')+'</ul>';
 
 function home(){view(`<h2>Wer am nächsten liegt, gewinnt.</h2><button class="p" id="one">Ein Handy, reihum</button><button id="host">Quizraum eröffnen</button><input id="code" placeholder="Raumcode" autocapitalize="characters" aria-label="Raumcode"><button id="join">Raum beitreten</button>`);
 on('one',setup);on('host',()=>room(Math.random().toString(36).slice(2,6).toUpperCase(),true));on('join',()=>{const c=$('#code').value.trim().toUpperCase();/^[A-Z0-9]{4}$/.test(c)?room(c):say('Der Code hat 4 Zeichen.')})}
