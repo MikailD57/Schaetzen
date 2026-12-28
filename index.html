@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de">
+<title>Schätzfragen</title>
+<meta charset="utf-8"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Schätzen"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f7f6;--card:#fff;--ink:#14302e;--line:#c5d4d1;--tape:#ffd023;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f2321;--card:#183431;--ink:#eef6f4;--line:#355450;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f2321;--card:#183431;--ink:#eef6f4;--line:#355450;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.4 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:18px}
+h1{margin:0 0 18px;padding:14px 16px 22px;font-size:2rem;color:#14302e;background:repeating-linear-gradient(90deg,#14302e 0 2px,transparent 2px 12px) bottom/100% 10px no-repeat,var(--tape)}
+h2{font-size:1.5rem;line-height:1.2}
+input,button{font:inherit;width:100%;padding:14px;margin:6px 0;border-radius:8px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+button{font-weight:700;cursor:pointer}button.p{background:var(--tape);border-color:var(--tape);color:#14302e}
+li{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}ul{list-style:none;padding:0}
+.big{font-size:2.6rem;font-weight:700}#qr{background:#fff;padding:12px;width:220px;margin:auto}#qr svg{width:100%;height:auto;display:block}
+</style>
+<main><h1>Schätzfragen</h1><div id="app"></div><p id="msg" role="alert"></p></main>
+<script>
+const Q=[["Wie hoch ist die Zugspitze?",2962,"m"],["Wie viele Knochen hat ein erwachsener Mensch?",206,""],["In welchem Jahr fiel die Berliner Mauer?",1989,""],["Wie viele Tasten hat ein normales Klavier?",88,""],["Wie hoch ist der Mount Everest?",8849,"m"],["Wie hoch ist der Kölner Dom?",157,"m"],["Wann wurde der Eiffelturm fertiggestellt?",1889,""],["Wie weit ist der Mond im Mittel entfernt?",384400,"km"],["Wie lang ist ein Marathon?",42195,"m"],["In welchem Jahr war das erste Oktoberfest?",1810,""],["Wie viele Zähne hat ein erwachsener Hund?",42,""],["Wie viele Mitgliedstaaten hat die UNO?",193,""],["Wie viele Stufen führen auf den Turm des Ulmer Münsters?",768,""],["In welchem Jahr erschien das erste iPhone?",2007,""],["Wie schnell ist Licht im Vakuum?",299792,"km/s"],["Wie viele Herzen hat ein Krake?",3,""],["Wie viele Minuten hat eine Woche?",10080,""],["Wie viele Karten hat ein Skatblatt?",32,""]];
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+const num=s=>{s=s.trim().replace(/\s/g,'');if(/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s))s=s.replace(/\./g,'');s=s.replace(',','.');return s&&isFinite(s)?+s:null};
+const fmt=(n,u)=>(Number.isInteger(n)&&u===''&&n>1000&&n<2100?String(n):Number(n).toLocaleString('de-DE'))+(u?' '+u:'');
+const say=t=>$('#msg').textContent=t||'';
+const view=h=>{say();app.innerHTML=h};
+const on=(id,f)=>$('#'+id).onclick=f;
+let used=store('used')||[];
+function nextQ(){if(used.length>=Q.length)used=[];let i;do i=Math.random()*Q.length|0;while(used.includes(i));used.push(i);store('used',used);const[q,a,u]=Q[i];return{q,a,u}}
+function ranking(list,a){const s=list.map(p=>({...p,d:Math.abs(p.guess-a)})).sort((x,y)=>x.d-y.d);s.forEach(p=>p.win=p.d===s[0].d);return s}
+const rows=(r,u)=>'<ul>'+r.map(p=>`<li><span>${p.win?'🏆 ':''}${esc(p.name)}<br><small>${p.d?fmt(+p.d.toFixed(2),'')+' daneben':'Volltreffer'}</small></span><b>${esc(fmt(+p.guess,u))}</b></li>`).join('')+'</ul>';
+
+function home(){view(`<h2>Wer am nächsten liegt, gewinnt.</h2><button class="p" id="one">Neues Spiel</button>`);on('one',setup)}
+
+function setup(){view(`<h2>Wer spielt mit?</h2><input id="names" placeholder="Anna, Ben, Chris" value="${esc((store('names')||[]).join(', '))}"><button class="p" id="go">Los geht’s</button><button id="back">Zurück</button>`);
+on('back',home);on('go',()=>{const n=$('#names').value.split(',').map(x=>x.trim()).filter(Boolean).filter((x,i,l)=>l.indexOf(x)===i);if(n.length<2)return say('Mindestens 2 verschiedene Namen, mit Komma getrennt.');store('names',n);round(n.map(name=>({name,pts:0})))})}
+function round(P){const c=nextQ(),G=[];let i=0;
+const pass=()=>{view(`<h2>Gib das Handy an ${esc(P[i].name)}</h2><button class="p" id="ok">Ich bin ${esc(P[i].name)}</button><button id="end">Spiel beenden</button>`);on('ok',ask);on('end',home)};
+const ask=()=>{view(`<h2>${c.q}</h2><input id="g" inputmode="decimal" placeholder="Deine Schätzung ${c.u}" autocomplete="off"><button class="p" id="ok">Tipp speichern</button>`);on('ok',()=>{const v=num($('#g').value);if(v===null)return say('Bitte eine Zahl eingeben.');G.push({name:P[i].name,guess:v});++i<P.length?pass():done()})};
+const done=()=>{const r=ranking(G,c.a);r.forEach(x=>{if(x.win)P.find(p=>p.name===x.name).pts+=x.d?1:2});
+view(`<p>${c.q}</p><p class="big">${fmt(c.a,c.u)}</p>${rows(r,c.u)}<h2>Punktestand</h2><ul>${[...P].sort((a,b)=>b.pts-a.pts).map(p=>`<li><span>${esc(p.name)}</span><b>${p.pts}</b></li>`).join('')}</ul><button class="p" id="n">Nächste Frage</button><button id="end">Spiel beenden</button>`);on('n',()=>round(P));on('end',home)};
+pass()}
+
+home();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
