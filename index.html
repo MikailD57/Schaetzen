@@ -3,14 +3,21 @@
 <title>Schätzfragen</title>
 <meta charset="utf-8"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Schätzen"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+<script>try{const t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
 :root{--bg:#fff;--ink:#111;--mute:#6e6e73;--soft:#f2f2f4;color-scheme:light dark;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-@media(prefers-color-scheme:dark){:root{--bg:#000;--ink:#f5f5f7;--mute:#98989d;--soft:#1c1c1e}}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#000;--ink:#f5f5f7;--mute:#98989d;--soft:#1c1c1e}}
+:root[data-theme=dark]{--bg:#000;--ink:#f5f5f7;--mute:#98989d;--soft:#1c1c1e;color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink)}
 body{font:17px/1.5 -apple-system,system-ui,sans-serif}
 main{max-width:420px;margin:auto;padding:28px 24px}
 h1{margin:0 0 48px;font-size:.95rem;font-weight:600;color:var(--mute)}
+.seg{display:flex;gap:6px;margin:4px 0 0}
+.seg button{height:40px;margin:0;padding:0;border-radius:10px;font-size:.9rem}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.lbl{margin:24px 0 0;font-size:.85rem;color:var(--mute)}
 h2{margin:0 0 28px;font-size:1.9rem;font-weight:700;line-height:1.2;letter-spacing:-.02em}
 input,button{font:inherit;width:100%;height:52px;margin:5px 0;padding:0 16px;border:0;border-radius:12px;background:var(--soft);color:var(--ink);-webkit-appearance:none}
 button{font-weight:600;cursor:pointer}
@@ -35,6 +42,14 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 const num=s=>{s=s.trim().replace(/\s/g,'');if(/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s))s=s.replace(/\./g,'');s=s.replace(',','.');return s&&isFinite(s)?+s:null};
 const fmt=(n,u)=>(Number.isInteger(n)&&u===''&&n>1000&&n<2100?String(n):Number(n).toLocaleString('de-DE'))+(u?' '+u:'');
+const metas=[...document.querySelectorAll('meta[name=theme-color]')];
+function theme(t){const fix=t==='light'||t==='dark';if(fix)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;
+metas.forEach((m,i)=>m.content=(fix?t==='dark':i===1)?'#000000':'#ffffff');
+}
+theme(store('theme'));
+const count=()=>[5,10,15,20].includes(store('count'))?store('count'):10;
+const seg=(id,label,opts,cur)=>`<p class="lbl">${label}</p><div class="seg" id="${id}" role="group" aria-label="${label}">`+opts.map(([v,t])=>`<button data-v="${v}" aria-pressed="${v===cur}">${t}</button>`).join('')+'</div>';
+const pick=(id,f)=>document.querySelectorAll('#'+id+' button').forEach(b=>b.onclick=()=>{f(b.dataset.v);document.querySelectorAll('#'+id+' button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
 const say=t=>$('#msg').textContent=t||'';
 const view=h=>{say();app.innerHTML=h};
 const on=(id,f)=>$('#'+id).onclick=f;
@@ -47,52 +62,67 @@ function table(l,n){const t=[...l].sort((a,b)=>b.pts-a.pts),place=p=>1+t.filter(
 return `<h2>${n?top+(t.filter(p=>place(p)===1).length>1?' gewinnen!':' gewinnt!'):'Noch keine Runde gespielt.'}</h2><p>Endstand nach ${n} ${n===1?'Frage':'Fragen'}</p><ul>`+t.map(p=>`<li class="${place(p)===1&&n?'w':''}"><span>${place(p)}. ${esc(p.name)}<br><small>${p.wins||0}× am nächsten dran</small></span><b>${+p.pts} Pkt.</b></li>`).join('')+'</ul>'}
 function final(P){view(table(P,P.rounds||0)+'<button class="p" id="again">Nochmal mit denselben Spielern</button><button id="home">Zur Startseite</button>');on('again',()=>round(P.map(p=>({name:p.name,pts:0}))));on('home',home)}
 
-function home(){view(`<h2>Wer am nächsten liegt, gewinnt.</h2><button class="p" id="one">Ein Handy, reihum</button><button id="host">Quizraum eröffnen</button><input id="code" placeholder="Raumcode" autocapitalize="characters" aria-label="Raumcode"><button id="join">Raum beitreten</button>`);
+function home(){view(`<h2>Wer am nächsten liegt, gewinnt.</h2><button class="p" id="one">Ein Handy, reihum</button><button id="host">Quizraum eröffnen</button><input id="code" placeholder="Raumcode" autocapitalize="characters" aria-label="Raumcode"><button id="join">Raum beitreten</button>`+seg('cnt','Fragen pro Quiz',[[5,5],[10,10],[15,15],[20,20]],count())+seg('thm','Farbschema',[['auto','Auto'],['light','Hell'],['dark','Dunkel']],['light','dark'].includes(store('theme'))?store('theme'):'auto'));
+pick('cnt',v=>store('count',+v));pick('thm',v=>{store('theme',v);theme(v)});
 on('one',setup);on('host',()=>room(Math.random().toString(36).slice(2,6).toUpperCase(),true));on('join',()=>{const c=$('#code').value.trim().toUpperCase();/^[A-Z0-9]{4}$/.test(c)?room(c):say('Der Code hat 4 Zeichen.')})}
 
 function room(code,isHost){
-const P={},ID='schaetzfragen-r-'+code;let st=null,conn=null,shown='',alive=true;
+const P={},ID='schaetzfragen-r-'+code;let st=null,conn=null,peer=null,shown='',alive=true,was=false,timer=null,watch=null;
+const pid=store('pid')||Math.random().toString(36).slice(2,10);store('pid',pid);
 if(!window.Peer)return say('Kein Internet: Der Quizraum braucht eine Verbindung.');
 view(`<p>Raumcode <span class="big">${code}</span></p><div id="inv"></div><div id="play"><p>Verbinde …</p></div><button id="x">Raum verlassen</button>`);
-const peer=isHost?new Peer(ID):new Peer();
-const leave=()=>{alive=false;peer.destroy();home()};on('x',leave);
-peer.on('error',()=>alive&&say('Verbindung klappt nicht. Code prüfen, Raum des Gastgebers offen? Sonst neu versuchen (manche WLANs blockieren das, dann mobile Daten).'));
+const leave=()=>{alive=false;clearTimeout(timer);clearTimeout(watch);document.removeEventListener('visibilitychange',wake);if(peer)peer.destroy();home()};on('x',leave);
+const fail=()=>alive&&say('Verbindung klappt nicht. Code prüfen, Raum des Gastgebers offen? Sonst neu versuchen (manche WLANs blockieren das, dann mobile Daten).');
 let q=null,ended=false;
-const push=()=>{const open=q&&!q.done;st={q:q&&q.q,u:q&&q.u,a:q&&q.done?q.a:null,r:q?q.n:0,end:ended,n:q?(q.done?q.n:q.n-1):0,players:Object.entries(P).map(([id,p])=>({id,name:p.name,pts:p.pts,wins:p.wins,has:p.guess!==null,guess:open?null:p.guess}))};
-for(const p of Object.values(P))if(p.c&&p.c.open)p.c.send({st,me:p.c.peer});draw('host')};
+const push=()=>{const open=q&&!q.done;st={max:count(),q:q&&q.q,u:q&&q.u,a:q&&q.done?q.a:null,r:q?q.n:0,end:ended,n:q?(q.done?q.n:q.n-1):0,players:Object.entries(P).map(([id,p])=>({id,name:p.name,pts:p.pts,wins:p.wins,on:!p.off,has:p.guess!==null,guess:open?null:p.guess}))};
+for(const[id,p]of Object.entries(P))if(p.c&&p.c.open)p.c.send({st,me:id});draw('host')};
 const act=(id,m,c)=>{if(!m)return;if(typeof m.name==='string'&&!P[id])P[id]={name:m.name.slice(0,20),pts:0,guess:null,c};
+if(P[id]){P[id].c=c;P[id].off=false}
 if(Number.isFinite(m.guess)&&P[id]&&q&&!q.done&&!ended&&m.r===q.n)P[id].guess=m.guess;push()};
-const send=m=>isHost?act('host',m):conn.send(m);
-const draw=me=>{if(!alive||!$('#play'))return;const I=st.players.find(p=>p.id===me),have=st.players.filter(p=>p.has);
+const send=m=>{if(isHost)return act('host',m);if(!conn||!conn.open)return retry();conn.send({...m,pid})};
+const draw=me=>{if(!alive||!$('#play'))return;const I=st.players.find(p=>p.id===me),have=st.players.filter(p=>p.has),active=st.players.filter(p=>p.on||p.has);
 const key=JSON.stringify([st.r,st.a,st.end,st.players]);if(key===shown)return;shown=key;
 const tg=$('#g')?$('#g').value:'',tn=$('#nm')?$('#nm').value:(store('name')||'');
-let h='<p>Dabei: '+(st.players.map(p=>esc(p.name)+' ('+(+p.pts)+')').join(', ')||'noch niemand')+'</p>';
+let h='<p>Dabei: '+(st.players.map(p=>esc(p.name)+' ('+(+p.pts)+(p.on?'':', getrennt')+')').join(', ')||'noch niemand')+'</p>';
 if(st.end){h=table(st.players,st.n)+(isHost?'<button class="p" id="reset">Neues Quiz</button>':'')}
 else if(!I)h+='<input id="nm" maxlength="20" placeholder="Dein Name"><button class="p" id="in">Mitspielen</button>';
 else if(!st.r)h+=isHost?'<button class="p" id="new">Erste Frage</button>':'<p>Warte auf die erste Frage.</p>';
-else if(st.a===null){h+='<h2>'+esc(st.q)+'</h2>'+(I.has?'<p>Dein Tipp ist gespeichert.</p>':'<input id="g" inputmode="decimal" placeholder="Deine Schätzung '+esc(st.u)+'"><button class="p" id="send">Tipp abgeben</button>')+`<p>${have.length} von ${st.players.length} haben getippt.</p>`;if(isHost)h+='<button id="rev">Auflösen</button>'}
-else{h+='<p>'+esc(st.q)+'</p><p class="big">'+esc(fmt(+st.a,st.u))+'</p>'+rows(ranking(have,+st.a),st.u);if(isHost)h+='<button class="p" id="new">Neue Frage</button>'}
-if(isHost&&st.r&&!st.end)h+='<button id="stop">Quiz beenden</button>';
-$('#play').innerHTML=h;if($('#stop'))on('stop',()=>{ended=true;push()});if($('#reset'))on('reset',()=>{for(const p of Object.values(P)){p.pts=0;p.wins=0;p.guess=null}q=null;ended=false;push()});if($('#g'))$('#g').value=tg;
+else if(st.a===null){h+='<p>Frage '+st.r+' von '+st.max+'</p><h2>'+esc(st.q)+'</h2>'+(I.has?'<p>Dein Tipp ist gespeichert.</p>':'<input id="g" inputmode="decimal" placeholder="Deine Schätzung '+esc(st.u)+'"><button class="p" id="send">Tipp abgeben</button>')+`<p>${have.length} von ${active.length} haben getippt.</p>`;if(isHost)h+='<button id="rev">Auflösen</button>'}
+else{h+='<p>Frage '+st.r+' von '+st.max+'</p><p>'+esc(st.q)+'</p><p class="big">'+esc(fmt(+st.a,st.u))+'</p>'+rows(ranking(have,+st.a),st.u);if(isHost)h+=st.r<st.max?'<button class="p" id="new">Neue Frage</button>':'<button class="p" id="stop">Endstand anzeigen</button>'}
+if(isHost&&st.r&&!st.end&&!(st.a!==null&&st.r>=st.max))h+='<button id="stop">Quiz beenden</button>';
+$('#play').innerHTML=h;if($('#stop'))on('stop',()=>{ended=true;push()});if($('#reset'))on('reset',()=>{for(const[id,p]of Object.entries(P)){if(p.off)delete P[id];else{p.pts=0;p.wins=0;p.guess=null}}q=null;ended=false;push()});if($('#g'))$('#g').value=tg;
 if($('#nm')){$('#nm').value=tn;on('in',()=>{const n=$('#nm').value.trim();if(!n)return say('Bitte Namen eingeben.');say();store('name',n);send({name:n})})}
 if($('#send'))on('send',()=>{const v=num($('#g').value);if(v===null)return say('Bitte eine Zahl eingeben.');say();send({guess:v,r:st.r})});
 if($('#new'))on('new',()=>{for(const p of Object.values(P))p.guess=null;q={...nextQ(),n:(q?q.n:0)+1,done:false};push()});
 if($('#rev'))on('rev',()=>{const g=Object.entries(P).filter(([,p])=>p.guess!==null).map(([id,p])=>({id,name:p.name,guess:p.guess}));if(!g.length)return say('Noch kein Tipp da.');
 for(const x of ranking(g,q.a)){P[x.id].pts+=x.pkt;P[x.id].wins=(P[x.id].wins||0)+(x.win?1:0)}q.done=true;push()})};
-peer.on('open',()=>{if(!alive)return;
-if(isHost){const url=location.href.split('#')[0]+'#r-'+code;if(window.qrcode){const c=qrcode(0,'M');c.addData(url);c.make();$('#inv').innerHTML='<div id="qr">'+c.createSvgTag({scalable:true})+'</div>'}push()}
-else{conn=peer.connect(ID,{reliable:true});conn.on('data',d=>{st=d.st;draw(d.me)});
-conn.on('open',()=>{st={r:0,a:null,players:[]};draw(peer.id)});
-conn.on('close',()=>alive&&say('Der Raum wurde getrennt. Bitte neu beitreten.'))}});
-if(isHost)peer.on('connection',c=>{c.on('open',push);c.on('data',m=>act(c.peer,m,c));c.on('close',()=>{delete P[c.peer];push()})})}
+function host(){peer=new Peer(ID);peer.on('error',fail);
+peer.on('disconnected',()=>setTimeout(wake,2000));
+let shownQr=false;peer.on('open',()=>{if(!alive)return;say();if(shownQr)return;shownQr=true;
+const url=location.href.split('#')[0]+'#r-'+code;if(window.qrcode){const c=qrcode(0,'M');c.addData(url);c.make();$('#inv').innerHTML='<div id="qr">'+c.createSvgTag({scalable:true})+'</div>'}push()});
+peer.on('connection',c=>{c.on('data',m=>{if(!m||typeof m.pid!=='string')return;const id='g-'+m.pid.slice(0,20);
+if(!('name' in m)&&!('guess' in m)){if(P[id]){P[id].c=c;P[id].off=false;push()}else c.send({st,me:id})}else act(id,m,c)});
+c.on('close',()=>{const p=Object.values(P).find(p=>p.c===c);if(p&&alive){p.off=true;push()}})})}
+function join(){clearTimeout(timer);clearTimeout(watch);timer=null;const old=peer;peer=conn=null;if(old)old.destroy();
+const p=peer=new Peer();
+p.on('error',()=>{if(p===peer)was?retry():fail()});
+p.on('open',()=>{if(!alive||p!==peer)return;const c=conn=p.connect(ID,{reliable:true});
+c.on('data',d=>{if(c!==conn)return;st=d.st;draw(d.me)});
+c.on('open',()=>{if(c!==conn)return;was=true;say();shown='';if(!st){st={r:0,a:null,players:[]};draw('g-'+pid)}c.send({pid})});
+c.on('close',()=>{if(c===conn)retry()})});
+if(was)watch=setTimeout(()=>{if(!conn||!conn.open)retry()},10000)}
+function retry(){if(!alive||timer)return;say('Verbindung unterbrochen, verbinde neu …');timer=setTimeout(join,2000)}
+function wake(){if(!alive||document.visibilityState!=='visible')return;if(!isHost){if(was)join()}else if(peer.disconnected&&!peer.destroyed)peer.reconnect()}
+document.addEventListener('visibilitychange',wake);
+isHost?host():join()}
 
 function setup(){view(`<h2>Wer spielt mit?</h2><input id="names" placeholder="Anna, Ben, Chris" value="${esc((store('names')||[]).join(', '))}"><button class="p" id="go">Los geht’s</button><button id="back">Zurück</button>`);
 on('back',home);on('go',()=>{const n=$('#names').value.split(',').map(x=>x.trim()).filter(Boolean).filter((x,i,l)=>l.indexOf(x)===i);if(n.length<2)return say('Mindestens 2 verschiedene Namen, mit Komma getrennt.');store('names',n);round(n.map(name=>({name,pts:0})))})}
 function round(P){const c=nextQ(),G=[];let i=0;
-const pass=()=>{view(`<h2>Gib das Handy an ${esc(P[i].name)}</h2><button class="p" id="ok">Ich bin ${esc(P[i].name)}</button><button id="end">Quiz beenden</button>`);on('ok',ask);on('end',()=>final(P))};
+const pass=()=>{view(`<p>Frage ${(P.rounds||0)+1} von ${count()}</p><h2>Gib das Handy an ${esc(P[i].name)}</h2><button class="p" id="ok">Ich bin ${esc(P[i].name)}</button><button id="end">Quiz beenden</button>`);on('ok',ask);on('end',()=>final(P))};
 const ask=()=>{view(`<h2>${c.q}</h2><input id="g" inputmode="decimal" placeholder="Deine Schätzung ${c.u}" autocomplete="off"><button class="p" id="ok">Tipp speichern</button>`);on('ok',()=>{const v=num($('#g').value);if(v===null)return say('Bitte eine Zahl eingeben.');G.push({name:P[i].name,guess:v});++i<P.length?pass():done()})};
 const done=()=>{const r=ranking(G,c.a);P.rounds=(P.rounds||0)+1;r.forEach(x=>{const p=P.find(p=>p.name===x.name);p.pts+=x.pkt;p.wins=(p.wins||0)+(x.win?1:0)});
-view(`<p>${c.q}</p><p class="big">${fmt(c.a,c.u)}</p>${rows(r,c.u)}<h2>Punktestand</h2><ul>${[...P].sort((a,b)=>b.pts-a.pts).map(p=>`<li><span>${esc(p.name)}</span><b>${p.pts}</b></li>`).join('')}</ul><button class="p" id="n">Nächste Frage</button><button id="end">Quiz beenden</button>`);on('n',()=>round(P));on('end',()=>final(P))};
+view(`<p>${c.q}</p><p class="big">${fmt(c.a,c.u)}</p>${rows(r,c.u)}<h2>Punktestand</h2><ul>${[...P].sort((a,b)=>b.pts-a.pts).map(p=>`<li><span>${esc(p.name)}</span><b>${p.pts}</b></li>`).join('')}</ul>${P.rounds<count()?'<button class="p" id="n">Nächste Frage</button><button id="end">Quiz beenden</button>':'<button class="p" id="end">Endstand anzeigen</button>'}`);if($('#n'))on('n',()=>round(P));on('end',()=>final(P))};
 pass()}
 
 const m=location.hash.match(/^#r-([a-z0-9]{4})$/i);m?room(m[1].toUpperCase()):home();
